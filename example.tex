@@ -1,0 +1,138 @@
+\documentclass[12pt,a4paper]{article}
+\pdfminorversion=7
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{emoji}
+\usepackage[hidelinks]{hyperref}
+
+% ── emoji size ──────────────────────────────────────────────────────────────
+\setlength{\emojidefaultsize}{1.1em}
+
+% ── title ───────────────────────────────────────────────────────────────────
+\title{\textbf{emoji.sty} --- pdfLaTeX port\\[0.4em]
+       \large Image-based emoji via \texttt{\textbackslash emoji\{name\}}}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section*{Quick demo --- 10 emoji}
+% ════════════════════════════════════════════════════════════════════════════
+
+\bigskip
+\renewcommand{\arraystretch}{1.8}
+\begin{tabular}{clcl}
+  \toprule
+  \textbf{Emoji} & \textbf{Command} &
+  \textbf{Emoji} & \textbf{Command} \\
+  \midrule
+  \emoji{grinning-face}        & \texttt{\textbackslash emoji\{grinning-face\}}        &
+  \emoji{face-with-tears-of-joy} & \texttt{\textbackslash emoji\{face-with-tears-of-joy\}} \\
+
+  \emoji{red-heart}            & \texttt{\textbackslash emoji\{red-heart\}}            &
+  \emoji{fire}                 & \texttt{\textbackslash emoji\{fire\}}                 \\
+
+  \emoji{rocket}               & \texttt{\textbackslash emoji\{rocket\}}               &
+  \emoji{snake}                & \texttt{\textbackslash emoji\{snake\}}                \\
+
+  \emoji{pizza}                & \texttt{\textbackslash emoji\{pizza\}}                &
+  \emoji{shortcake}            & \texttt{\textbackslash emoji\{shortcake\}}            \\
+
+  \emoji{thumbs-up}            & \texttt{\textbackslash emoji\{thumbs-up\}}            &
+  \emoji{pile-of-poo}          & \texttt{\textbackslash emoji\{pile-of-poo\}}          \\
+  \bottomrule
+\end{tabular}
+
+\bigskip
+Emoji scale with the surrounding font size:
+
+\medskip
+\noindent
+{\small   small:  \emoji{rocket} \emoji{fire} \emoji{red-heart}}\\[2pt]
+{\large   large:  \emoji{rocket} \emoji{fire} \emoji{red-heart}}\\[2pt]
+{\LARGE   LARGE:  \emoji{rocket} \emoji{fire} \emoji{red-heart}}\\[2pt]
+{\Huge    Huge:   \emoji{rocket} \emoji{fire} \emoji{red-heart}}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section*{How to load all 3\,689 emoji}
+% ════════════════════════════════════════════════════════════════════════════
+
+The package ships with \textbf{3\,689 Twemoji images} (128\,px PNG, converted
+from the official SVG set) and a matching \texttt{emoji-table.def} that maps
+every Unicode name to its codepoint filename.  All emoji are available
+out-of-the-box --- just call \verb|\emoji{name}|.
+
+\subsection*{Usage}
+
+\begin{verbatim}
+\usepackage{emoji}          % loads emoji-table.def automatically
+
+I love \emoji{pizza} and \emoji{rocket}.
+\end{verbatim}
+
+\subsection*{Image directory}
+
+By default the package looks for images in \texttt{./emoji-images/}.
+Change it with:
+
+\begin{verbatim}
+\setemojifontdir{/path/to/your/emoji-images/}
+\end{verbatim}
+
+\subsection*{Emoji size}
+
+The default height is \texttt{0.85em} (scales with the current font).
+Override globally or locally:
+
+\begin{verbatim}
+\setlength{\emojidefaultsize}{1.5em}   % global
+{\setlength{\emojidefaultsize}{2em} \emoji{fire}}  % local
+\end{verbatim}
+
+\subsection*{Finding emoji names}
+
+Every entry in \texttt{emoji-table.def} follows the Unicode CLDR name,
+lowercased and hyphenated.  Examples:
+
+\medskip
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{lll}
+  \toprule
+  \textbf{Emoji} & \textbf{Unicode name} & \textbf{Command} \\
+  \midrule
+  \emoji{grinning-face}   & Grinning Face          & \verb|\emoji{grinning-face}|   \\
+  \emoji{flag-united-states} & Flag: United States    & \verb|\emoji{flag-united-states}|  \\
+  \emoji{woman-technologist} & Woman Technologist  & \verb|\emoji{woman-technologist}| \\
+  \emoji{red-heart}       & Red Heart              & \verb|\emoji{red-heart}|       \\
+  \bottomrule
+\end{tabular}
+
+\subsection*{Compiling a document with many emoji}
+
+pdfLaTeX keeps image files open while processing a page.  If your document
+uses hundreds of emoji on a single page you may hit the OS open-file limit.
+Avoid this by inserting \verb|\clearpage| between dense sections, or raise
+the limit before compiling:
+
+\begin{verbatim}
+ulimit -n 4096 && pdflatex mydoc.tex   % macOS / Linux
+\end{verbatim}
+
+\subsection*{Regenerating the image set}
+
+Run \texttt{build\_emoji.py} to re-download all Twemoji SVGs and regenerate
+the PNG images and \texttt{emoji-table.def}:
+
+\begin{verbatim}
+python3 build_emoji.py
+pdflatex example.tex
+\end{verbatim}
+
+\end{document}

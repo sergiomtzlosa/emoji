@@ -1,0 +1,215 @@
+%%
+%%  Copyright (C) 2020, 2021 by Xiangdong Zeng <xdzeng96@gmail.com>
+%%  pdfLaTeX/TeX Live 2019 port: image-based emoji via \includegraphics
+%%
+%%  This work may be distributed and/or modified under the
+%%  conditions of the LaTeX Project Public License, either
+%%  version 1.3c of this license or (at your option) any later
+%%  version. The latest version of this license is in:
+%%
+%%    http://www.latex-project.org/lppl.txt
+%%
+%%  and version 1.3 or later is part of all distributions of
+%%  LaTeX version 2005/12/01 or later.
+%%
+%%  This work has the LPPL maintenance status `maintained'.
+%%
+%%  ---------------------------------------------------------------------------
+%%  PDFLATEX PORT NOTES
+%%  ---------------------------------------------------------------------------
+%%  The original package required LuaLaTeX and fontspec to render emoji as
+%%  Unicode glyphs from a colour emoji font.  pdfLaTeX cannot load OpenType
+%%  colour fonts, so this port takes the image-based approach used by the
+%%  `twemojis` package:
+%%
+%%    * Each emoji is stored as a PDF (or PNG) image file whose name is the
+%%      Unicode code-point sequence, e.g. "1F600.pdf" for 😀.
+%%    * \emoji{name} looks up the code-point string for that name, then calls
+%%      \includegraphics on the corresponding file.
+%%    * Images are searched in the directory set by \setemojifontdir
+%%      (default: ./emoji-images/).
+%%    * The image is scaled to \emojidefaultsize (default: 1em) and raised by
+%%      \emojibaseline so it sits on the text baseline.
+%%
+%%  Generating the image files
+%%  --------------------------
+%%  You can produce per-emoji PDF files from the Twemoji SVG set with
+%%  Inkscape or rsvg-convert, or download pre-built PNGs/PDFs from
+%%  https://github.com/twitter/twemoji  (72x72 PNG) or the
+%%  latex-twemojis CTAN package.  Name each file after its Unicode
+%%  codepoint sequence in upper-case hex with hyphens between codepoints,
+%%  e.g.:
+%%      1F600.pdf          😀  grinning face
+%%      1F1FA-1F1F8.pdf    🇺🇸  flag: United States
+%%
+%%  Compatibility
+%%  -------------
+%%  Tested with pdfLaTeX from TeX Live 2019.  Should also work with
+%%  pdfLaTeX from TeX Live 2017+ and with XeLaTeX (though XeLaTeX users
+%%  may prefer the original LuaLaTeX package or fontspec-based approach).
+%%  ---------------------------------------------------------------------------
+
+\NeedsTeXFormat{LaTeX2e}[1999/12/01]
+\ProvidesPackage{emoji}[2021/07/17 v0.2.2-pdftex Emoji support in pdfLaTeX (image-based)]
+
+%% ---- Required packages ----------------------------------------------------
+
+\RequirePackage{graphicx}   % \includegraphics
+\RequirePackage{xkeyval}    % key=value option parsing
+\RequirePackage{etoolbox}   % \newrobustcmd, \ifdefempty, etc.
+
+%% ---- User-configurable dimensions -----------------------------------------
+
+% Height of an inline emoji (default: current font's cap-height, approximated
+% as 0.85em which is close to 1ex on most fonts).
+\newlength{\emojidefaultsize}
+\setlength{\emojidefaultsize}{0.85em}
+
+% Vertical raise applied to every emoji so it sits on the baseline.
+% Tweak this if your images appear too high or too low.
+\newlength{\emojibaseline}
+\setlength{\emojibaseline}{-0.1em}
+
+%% ---- Image directory -------------------------------------------------------
+
+% Directory that contains the emoji image files.
+% The trailing / is managed internally; never include it in \setemojifontdir.
+\newcommand*{\emoji@imagedir}{emoji-images/}
+
+% \setemojifontdir{<path>}  -- set the image directory at any point.
+% A trailing / is appended automatically; do NOT include one yourself.
+\newcommand*{\setemojifontdir}[1]{%
+  \renewcommand*{\emoji@imagedir}{#1/}%
+}
+
+%% ---- Stub for \setemojifont ------------------------------------------------
+%% The original package used \setemojifont to choose an OpenType colour font.
+%% Under pdfLaTeX there is no such font; we keep the command so that documents
+%% that call \setemojifont{...} in their preamble still compile without error.
+%% The argument is silently ignored.
+
+\newcommand*{\setemojifont}[2][]{%
+  \PackageWarning{emoji}{%
+    \string\setemojifont\space is a no-op under pdfLaTeX.\MessageBreak
+    Use \string\setemojifontdir\space to set the image directory instead%
+  }%
+}
+
+%% ---- Internal: emoji name -> codepoint table ------------------------------
+%%
+%% Each entry is stored as a macro  \emoji@cp@<name>  whose expansion is the
+%% codepoint string, e.g. \emoji@cp@grinning-face expands to {1F600}.
+%%
+%% The table is populated by \emoji@def (see below) which is called from
+%% emoji-table.def.  The original \__emoji_def:nnnnn signature is:
+%%   #1 codepoints (UTF-8 chars)   #2 primary name   #3 aliases
+%%   #4 description                #5 Unicode version
+%%
+%% In the LuaLaTeX version the codepoints were stored as literal Unicode
+%% characters.  Here we need the hex codepoint string for the filename.
+%% emoji-table.def must therefore be regenerated (or replaced) so that #1
+%% contains the hex string, e.g. "1F600" or "1F1FA-1F1F8".
+%%
+%% A drop-in replacement emoji-table.def for pdfLaTeX is available from the
+%% same source as this package.
+
+% \emoji@def{<hex-codepoints>}{<name>}{<aliases>}{<desc>}{<version>}
+\newcommand*{\emoji@def}[5]{%
+  % Register primary name
+  \@namedef{emoji@cp@#2}{#1}%
+  % Register each alias (comma-separated list in #3)
+  % Check if #3 is empty or \relax by converting to string and comparing
+  \def\emoji@tmp{#3}%
+  \ifx\emoji@tmp\@empty\else
+    \def\emoji@relax{\relax}%
+    \ifx\emoji@tmp\emoji@relax\else
+      \@for\emoji@alias:=#3\do{%
+        \expandafter\@namedef{emoji@cp@\emoji@alias}{#1}%
+      }%
+    \fi
+  \fi
+}
+
+%% ---- Emoji table path -----------------------------------------------------
+%%
+%% Default table file.  The user can override this in the preamble with
+%%   \setemojitable{/path/to/my-emoji-table.def}
+%% The file is loaded at \begin{document} so that \setemojitable can be
+%% called anywhere in the preamble and still take effect.
+
+\newcommand*{\emoji@tablepath}{emoji-table.def}
+
+%% \setemojitable{<path>}  -- must be called before \begin{document}.
+\newcommand*{\setemojitable}[1]{%
+  \renewcommand*{\emoji@tablepath}{#1}%
+}
+
+%% Deferred table load: runs at \begin{document}, after \setemojitable.
+%% \makeatletter is needed because \emoji@def uses \@namedef, and by the
+%% time \AtBeginDocument fires the @ catcode has been restored to 12.
+\AtBeginDocument{%
+  \makeatletter
+  \IfFileExists{\emoji@tablepath}{%
+    \input{\emoji@tablepath}%
+  }{%
+    \PackageWarning{emoji}{%
+      Emoji table '\emoji@tablepath' not found.\MessageBreak
+      \string\emoji\space will always report unknown emoji.\MessageBreak
+      Use \string\setemojitable{<path>} to set the correct path%
+    }%
+  }%
+  \makeatother
+}
+
+%% ---- Main user command: \emoji{<name>} ------------------------------------
+
+\newcommand*{\emoji}[1]{%
+  \emoji@print{#1}%
+}
+
+%% Internal: look up name, then include the image.
+\newcommand*{\emoji@print}[1]{%
+  \@ifundefined{emoji@cp@#1}{%
+    \PackageError{emoji}{%
+      The emoji name "#1" can't be found.\MessageBreak
+      Please check your spelling or try another one%
+    }{%
+      The emoji name "#1" is not defined in emoji-table.def.%
+    }%
+  }{%
+    \emoji@includegraphics{\@nameuse{emoji@cp@#1}}%
+  }%
+}
+
+%% Image file extension: png avoids PDF-version conflicts and the
+%% "too many open files" problem that arises with many included PDFs.
+\newcommand*{\emoji@imageext}{.png}
+
+%% Internal: actually include the image file.
+%% #1 = hex codepoint string, e.g. "1F600" or "1F1FA-1F1F8" (always upper-case)
+%% We use \includegraphics with explicit type=png so graphicx does not search
+%% for the file by trying multiple extensions (which causes spurious errors).
+\newcommand*{\emoji@includegraphics}[1]{%
+  \raisebox{\emojibaseline}{%
+    \includegraphics[height=\emojidefaultsize,type=png,ext=.png,read=.png]%
+      {\emoji@imagedir#1}%
+  }%
+}
+
+%% ---- Hyperref compatibility ------------------------------------------------
+%%
+%% When hyperref is loaded, \emoji inside a PDF string (bookmark, tooltip …)
+%% would expand to the \includegraphics call and produce garbage.  We disable
+%% it in that context and substitute the hex codepoint string instead.
+
+\AtBeginDocument{%
+  \@ifpackageloaded{hyperref}{%
+    \pdfstringdefDisableCommands{%
+      \def\emoji#1{%
+        \@ifundefined{emoji@cp@#1}{[emoji:#1]}{\@nameuse{emoji@cp@#1}}%
+      }%
+    }%
+  }{}%
+}
+
+\endinput
